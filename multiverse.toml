@@ -1,0 +1,20 @@
+# The release the build makes. Change these for a new version.
+
+name = "CEOL Multiverse"
+version = "1"
+date = "2026-12-09"
+
+# Where the files and pages live once they are published.
+hf_repo = "ryanjosephkamp/ceol-multiverse"
+hf_revision = "v1"
+github_repo = "ryanjosephkamp/ceol-multiverse"
+site_url = "https://ceol-multiverse.pages.dev/"
+universe_site = "https://common-english-openlist.pages.dev/"
+
+# Where version 1's strings come from.
+source = "the CEOL Universe"
+source_version = "2.1"
+
+# The lead marker: when true, the Parquet file gets a `lead` column with the same value on every row.
+marker = false
+marker_value = "not disclosed"

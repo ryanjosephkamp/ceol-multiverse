@@ -1,0 +1,24 @@
+# Copy to inputs.toml (ignored by git) and fill in the paths. The build reads the CEOL Universe's
+# release files, which are not public yet, so only a copy that has them can run `make build`.
+# `make test` needs no inputs.
+
+[universe]
+path = "/path/to/ceol-universe-v2.1/universe.parquet"
+sha256 = "<sha256 of universe.parquet>"
+rows = 10264273
+notices = "/path/to/ceol-universe-v2.1/NOTICES.md"
+notices_sha256 = "<sha256 of NOTICES.md>"
+
+# Strings that must never be in the list. The build reads each file and fails if any of its
+# strings is in the list. A Parquet or CSV file names its column; a text file has one per line.
+[[exclude]]
+name = "a description of the file"
+path = "/path/to/file.parquet"
+sha256 = "<sha256>"
+column = "word"
+rows = 0
+
+[scan]
+# A text file of terms, one per line, that must never appear in the repository's text, the
+# site, the dataset card, or a commit message.
+terms = "/path/to/scan-terms.txt"
