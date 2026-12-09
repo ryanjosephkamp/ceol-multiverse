@@ -15,6 +15,16 @@ universe_site = "https://common-english-openlist.pages.dev/"
 source = "the CEOL Universe"
 source_version = "2.1"
 
-# The lead marker: when true, the Parquet file gets a `lead` column with the same value on every row.
-marker = false
+# The statement at the top of the README, the dataset card, the site, NOTICES.md, and the Parquet
+# file's metadata.
+statement = "Some words here appear in no published source of the CEOL Universe. They may come from word lists the CEOL can't publish, from sources it doesn't use, or from my own work, and the list doesn't say which."
+
+# The lead marker, the Parquet file's `lead` column.
+#   "uniform": marker_value on every row, so the column says the same thing about every string.
+#   "per_row": per_row_value on each string that no input marked `published` in inputs.toml holds,
+#              and empty on the rest. The page, card, and README describe the uniform column, so
+#              switching means rewording them too.
+#   "none":    no lead column.
+marker = "uniform"
 marker_value = "not disclosed"
+per_row_value = "not in any published CEOL source"

@@ -1,10 +1,10 @@
 """python3 -m multiverse <step> [--inputs inputs.toml] [--out dist]
 
 Steps:
-  data    read the pinned CEOL Universe release and write the list's files to dist/data
+  data    read the pinned inputs, merge them, and write the list's files to dist/data
   site    build the one-page site into dist/site
   hf      build the Hugging Face dataset folder into dist/hf
-  check   read the built files back and check them, the exclusions included
+  check   read the built files back and check them, against the inputs too
   scan    check the published text against the local terms file
 """
 
@@ -18,34 +18,36 @@ from pathlib import Path
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from multiverse.check import check_data, check_hf, check_site
-from multiverse.common import ROOT, BuildError, load_exclusions, load_inputs, load_release
-from multiverse.data import build_files, read_universe, sync_notices
+from multiverse.check import check_contents, check_data, check_hf, check_site
+from multiverse.common import ROOT, BuildError, load_inputs, load_release
+from multiverse.data import build_files, gather, sync_notices
 from multiverse.hf import build_hf
 from multiverse.scan import scan
 from multiverse.site import build_site
 
 
 def about_the_source(inputs: dict) -> dict:
-    """Two aggregate counts from the CEOL Universe's public fields, for one sentence on the site."""
-    t = pq.read_table(inputs["universe"]["path"], columns=["panel_count", "gb_type"])
-    listed = pc.greater(pc.fill_null(t["panel_count"], 0), 0)
-    books = pc.and_(pc.invert(listed), pc.fill_null(t["gb_type"], False))
-    return {"in_published_lists": pc.sum(listed).as_py(),
-            "in_google_books_and_no_published_list": pc.sum(books).as_py()}
+    """One aggregate count from the CEOL Universe release's public fields, for one rounded sentence
+    on the site: its strings in at least one published list."""
+    t = pq.read_table(inputs["universe"]["path"], columns=["panel_count"])
+    return {"in_published_lists": pc.sum(pc.greater(pc.fill_null(t["panel_count"], 0), 0)).as_py()}
 
 
 def check_readme(data_dir: Path) -> list[str]:
-    """The README's numbers are the build's."""
-    from multiverse.site import megabytes
+    """The README's numbers and statement are the build's."""
+    from multiverse.site import megabytes, millions
     manifest = json.loads((data_dir / "manifest.json").read_text(encoding="utf-8"))
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    numbers = [f"{manifest['counts']['strings']:,}", f"{manifest['about_the_source']['in_published_lists']:,}"]
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    contents = manifest["contents"]
+    numbers = [f"{manifest['counts']['strings']:,}", f"{contents['in_the_ceol_universe']:,}",
+               f"{contents['more']:,}", millions(manifest["about_the_source"]["in_published_lists"])]
     numbers += [megabytes(f["bytes"]) for f in manifest["files"].values()]
     missing = [n for n in numbers if n not in readme]
     if missing:
         raise BuildError(f"README.md lacks the build's numbers: {missing}")
-    return ["README.md: its count and file sizes are the build's"]
+    if " ".join(load_release().statement.split()) not in readme:
+        raise BuildError("README.md lacks multiverse.toml's statement")
+    return ["README.md: its counts, file sizes, and statement are the build's"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -59,13 +61,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.step == "data":
             inputs = load_inputs(args.inputs)
-            words, notices = read_universe(inputs)
-            manifest = build_files(words, data_dir, release, load_exclusions(inputs), notices)
+            contents = gather(inputs, per_row=release.marker == "per_row")
+            if data_dir.exists():
+                for p in data_dir.iterdir():
+                    p.unlink()
+            manifest = build_files(contents, data_dir, release)
             manifest["about_the_source"] = about_the_source(inputs)
             (data_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
             if args.out.resolve() == (ROOT / "dist").resolve():
                 sync_notices(data_dir)
-            print(f"data: {manifest['counts']['strings']:,} strings written to {data_dir}")
+            print(f"data: {manifest['counts']['strings']:,} strings written to {data_dir}: "
+                  + ", ".join(f"{n:,} ({name})" for name, n in contents.parts.items())
+                  + f"; the near-members added {contents.near_members_added:,}")
         elif args.step in ("site", "hf"):
             manifest = json.loads((data_dir / "manifest.json").read_text(encoding="utf-8"))
             if args.step == "site":
@@ -75,7 +82,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{args.step}: built {args.out / args.step}")
         elif args.step == "check":
             inputs = load_inputs(args.inputs)
-            done = check_data(data_dir, release, load_exclusions(inputs), inputs["universe"].get("rows"))
+            done = check_data(data_dir, release)
+            contents = gather(inputs)
+            done += check_contents(data_dir, contents.words, contents.parts)
+            del contents
             done += check_site(args.out / "site", data_dir)
             done += check_hf(args.out / "hf", data_dir)
             if (ROOT / "NOTICES.md").read_bytes() != (data_dir / "NOTICES.md").read_bytes():

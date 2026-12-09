@@ -2,9 +2,15 @@
 
 The CEOL Multiverse is licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/). Its full text is in `LICENSE-DATA` in the repository and `LICENSE` in the dataset.
 
-Version 1's strings are the strings of the CEOL Universe, version 2.1, by Ryan Kamp, which is licensed under CC BY-SA 4.0 (https://common-english-openlist.pages.dev/). The CEOL Multiverse changes it in two ways: it keeps the strings and none of the fields, and it sorts the strings by Unicode code point.
+Version 1 holds every candidate string of the CEOL Universe, version 2.1, by Ryan Kamp, which is licensed under CC BY-SA 4.0 (https://common-english-openlist.pages.dev/), and other strings, nearly all of them near-members: English 1-gram types of the Google Books Ngram corpus that the CEOL Universe's grammar for an English word admits. The CEOL Multiverse keeps the strings and none of their fields, and sorts them by Unicode code point.
 
-The CEOL Universe's strings come from the sources its notices name. Those notices follow, verbatim. They name fields that the CEOL Universe carries and the CEOL Multiverse doesn't, but the strings come from the same sources, so the same notices apply to them.
+Some words here appear in no published source of the CEOL Universe. They may come from word lists the CEOL can't publish, from sources it doesn't use, or from my own work, and the list doesn't say which.
+
+## The Google Books Ngram corpus
+
+The near-members are English 1-gram types of the Google Books Ngram corpus, version 20200217 (googlebooks-eng-20200217; https://storage.googleapis.com/books/ngrams/books/datasetsv3.html), that the CEOL Universe's grammar for an English word admits and that the CEOL Universe doesn't hold. The export page states: "This compilation is licensed under a Creative Commons Attribution 3.0 Unported License" (http://creativecommons.org/licenses/by/3.0/). The CEOL Multiverse keeps only the strings, none of the counts. The corpus is described by Jean-Baptiste Michel and colleagues, "Quantitative Analysis of Culture Using Millions of Digitized Books", Science 331 (2011).
+
+The CEOL Universe's notices follow, verbatim. They name fields that the CEOL Universe carries and the CEOL Multiverse doesn't.
 
 ---
 

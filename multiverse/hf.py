@@ -10,7 +10,7 @@ import os
 import shutil
 from pathlib import Path
 
-from multiverse.common import DATA_FILES, ROOT, Release
+from multiverse.common import DATA_FILES, ROOT, BuildError, Release
 from multiverse.site import fill, page_values
 
 
@@ -30,6 +30,8 @@ def build_hf(data: Path, out: Path, release: Release, manifest: dict) -> None:
     for name in (*DATA_FILES, "SHA256SUMS", "NOTICES.md"):
         place(data / name, out / name)
     shutil.copyfile(ROOT / "LICENSE-DATA", out / "LICENSE")
+    if release.marker != "uniform":
+        raise BuildError("the card describes the uniform lead column; reword hf/README.md for this marker")
     values = page_values(release, manifest)
     values["columns"] = ", ".join(f"`{c}`" for c in manifest["columns"])
     card = fill((ROOT / "hf" / "README.md").read_text(encoding="utf-8"), values)

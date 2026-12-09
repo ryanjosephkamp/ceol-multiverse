@@ -41,13 +41,14 @@
       <span class="download-text">Download the list <span class="download-file">words.txt.gz &middot; {{gz_size}}</span></span>
     </a>
     <p class="also">Also as <a href="{{txt_url}}">words.txt</a> ({{txt_size}}) and <a href="{{parquet_url}}">words.parquet</a> ({{parquet_size}}), with <a href="{{sums_url}}">SHA256SUMS</a>. All on <a href="{{hf_url}}">Hugging Face</a>.</p>
+    <p class="statement">{{statement}}</p>
   </section>
 
   <section class="lookup" aria-labelledby="lookup-title">
     <h2 id="lookup-title">Is it on the list?</h2>
     <form class="lookup-form" data-lookup>
       <label class="visually-hidden" for="lookup-input">A word or string</label>
-      <input id="lookup-input" name="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Type a word" maxlength="120" required>
+      <input id="lookup-input" name="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Type a word" maxlength="400" required>
       <button type="submit">Look up</button>
     </form>
     <div class="lookup-result" data-lookup-result aria-live="polite"></div>
@@ -58,11 +59,12 @@
   <section class="about">
     <div>
       <h2>What it is</h2>
-      <p>Version {{version}} is every string of the <a href="{{universe_site}}">CEOL Universe</a>, version {{source_version}}, in one sorted file: words and their forms, hyphenated compounds, accented loanwords, contractions, and multiword terms. It will be updated more often than the CEOL Universe, and later versions may add strings from other sources.</p>
+      <p>Version {{version}} holds every candidate string of the <a href="{{universe_site}}">CEOL Universe</a>, version {{source_version}}: all {{universe_count}}, including the ones its own release leaves out. {{near_members}}</p>
+      <p>The strings include words and their forms, hyphenated compounds, accented loanwords, contractions, and multiword terms, all in one sorted file. It will be updated more often than the CEOL Universe, and later versions may add strings from other sources.</p>
     </div>
     <div>
       <h2>What it isn&rsquo;t</h2>
-      <p>It isn&rsquo;t a dictionary, and it doesn&rsquo;t say which strings are words: there are no definitions, sources, or verdicts. About {{listed_rounded}} of the strings are in at least one of eight published dictionaries and word lists. Most of the rest turn up in scanned books (the Google Books Ngram corpus), so many are rare words, misspellings, or scanning errors.</p>
+      <p>It isn&rsquo;t a dictionary, and it doesn&rsquo;t say which strings are words or where any of them came from: there are no definitions, sources, or verdicts. About {{listed_rounded}} of the strings are in at least one of eight published dictionaries and word lists. Most of the rest turn up in scanned books (the Google Books Ngram corpus), so many are rare words, misspellings, or scanning errors.</p>
       <p>It isn&rsquo;t the CEOL Universe, either, which records the evidence for each string. The CEOL Universe never reads this list.</p>
     </div>
   </section>
@@ -71,6 +73,8 @@
     <h2 id="numbers-title">What&rsquo;s in version {{version}}</h2>
     <dl class="tally">
       <div><dt>Every string</dt><dd>{{count}}</dd></div>
+      <div><dt>From the CEOL Universe</dt><dd>{{universe_count}}</dd></div>
+      <div><dt>Near-members and others</dt><dd>{{more_count}}</dd></div>
       <div><dt>Letters a to z only</dt><dd>{{plain}}</dd></div>
       <div><dt>With a space</dt><dd>{{spaced}}</dd></div>
       <div><dt>With an apostrophe</dt><dd>{{apostrophe}}</dd></div>
@@ -78,19 +82,19 @@
       <div><dt>With an accent or a ligature</dt><dd>{{accented}}</dd></div>
       <div><dt>Length</dt><dd>{{shortest}} to {{longest}} characters</dd></div>
     </dl>
-    <p class="note">A string can have a space and a hyphen, so the rows overlap.</p>
+    <p class="note">A string can have a space and a hyphen, so the rows below the first three overlap.</p>
   </section>
 
   <section class="details">
     <div>
       <h2>The files</h2>
-      <p><code>words.txt</code> is UTF-8, one string per line, each line ending in a line feed, sorted by Unicode code point (the order of <code>LC_ALL=C sort</code>). <code>words.txt.gz</code> is the same file, compressed. <code>words.parquet</code> has two columns: <code>word</code> and <code>length</code>, in characters.</p>
+      <p><code>words.txt</code> is UTF-8, one string per line, each line ending in a line feed, sorted by Unicode code point (the order of <code>LC_ALL=C sort</code>). <code>words.txt.gz</code> is the same file, compressed. <code>words.parquet</code> has three columns: <code>word</code>; <code>length</code>, in characters; and <code>lead</code>, which is &ldquo;{{lead_value}}&rdquo; on every row, because the list doesn&rsquo;t say where any string came from.</p>
       <pre><code>curl -LO {{gz_url}}</code></pre>
       <p>To check a download, put <code>SHA256SUMS</code> beside it and run <code>shasum -a 256 -c SHA256SUMS --ignore-missing</code>.</p>
     </div>
     <div>
       <h2>License</h2>
-      <p>The list is <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>: use it for anything, including commercial work, as long as you credit the {{name}} and release any changed version of the list under the same license. Its strings come from the CEOL Universe, which is CC BY-SA 4.0, and <a href="{{notices_url}}">NOTICES.md</a> carries the notices its sources require.</p>
+      <p>The list is <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>: use it for anything, including commercial work, as long as you credit the {{name}} and release any changed version of the list under the same license. Its strings include the CEOL Universe&rsquo;s, which are CC BY-SA 4.0, and its near-members come from the Google Books Ngram corpus, which is CC BY 3.0. <a href="{{notices_url}}">NOTICES.md</a> carries the notices.</p>
       <p>Credit it as: <i>{{name}}, version {{version}}, by Ryan Kamp (CC BY-SA 4.0).</i></p>
     </div>
   </section>

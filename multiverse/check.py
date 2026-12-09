@@ -1,21 +1,30 @@
 """Checks over a finished build. `make build` runs them last, and fails if any does.
 
 They read the files back as a user would get them and hold each one to the rules: the same
-strings in every file, sorted and unique, no string of any exclusion set, only the allowed
-columns and metadata, and sums that match. They print counts and file names, never strings.
+strings in every file, sorted and unique, exactly the strings of the inputs, only the allowed
+files, columns, and metadata, a lead column that says what multiverse.toml says, and sums that
+match. Nothing in the output may tell which input a string came from. They print counts and file
+names, never strings.
 """
 
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 from pathlib import Path
 
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from multiverse.common import (ALLOWED_COLUMNS, ALLOWED_METADATA, DATA_FILES, BuildError, Release,
-                               excluded_counts, is_sorted_unique, sha256_file, string_problems)
+from multiverse.common import (ALLOWED_COLUMNS, ALLOWED_METADATA, DATA_FILES, DATA_FOLDER, BuildError,
+                               Release, is_sorted_unique, sha256_file, string_problems)
+from multiverse.site import STATIC
+
+#: The manifest's keys. It holds aggregate counts only.
+MANIFEST_KEYS = ("name", "version", "date", "source", "sort", "encoding", "license", "columns", "marker",
+                 "counts", "contents", "files", "about_the_source")
+ROW_GROUP = 1_000_000
 
 
 def read_list(path: Path) -> list[str]:
@@ -27,10 +36,16 @@ def read_list(path: Path) -> list[str]:
     return data.decode("utf-8").split("\n")[:-1]
 
 
-def check_data(out: Path, release: Release, exclusions: dict[str, set[str]],
-               expected_rows: int | None = None) -> list[str]:
+def only_these(folder: Path, allowed: set[str], what: str) -> None:
+    found = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+    if found - allowed:
+        raise BuildError(f"{what}: {len(found - allowed)} files that aren't part of a release")
+
+
+def check_data(out: Path, release: Release, expected_rows: int | None = None) -> list[str]:
     """Check words.txt, words.txt.gz, words.parquet, and SHA256SUMS. Returns what was checked."""
     done: list[str] = []
+    only_these(out, set(DATA_FOLDER), "the data folder")
     words = read_list(out / "words.txt")
     if expected_rows is not None and len(words) != expected_rows:
         raise BuildError(f"words.txt has {len(words)} strings, expected {expected_rows}")
@@ -50,8 +65,11 @@ def check_data(out: Path, release: Release, exclusions: dict[str, set[str]],
     extra = [n for n in names if n not in ALLOWED_COLUMNS]
     if extra or names[:2] != ["word", "length"]:
         raise BuildError(f"words.parquet: columns {names}; allowed {list(ALLOWED_COLUMNS)}")
-    if ("lead" in names) != release.marker:
+    if ("lead" in names) != release.has_lead:
         raise BuildError("words.parquet: the lead column does not match multiverse.toml's marker")
+    sizes = [pf.metadata.row_group(i).num_rows for i in range(pf.metadata.num_row_groups)]
+    if any(n != ROW_GROUP for n in sizes[:-1]):
+        raise BuildError("words.parquet: its row groups aren't the fixed size")
     meta = {k.decode() for k in (pf.schema_arrow.metadata or {})}
     if meta - set(ALLOWED_METADATA):
         raise BuildError(f"words.parquet: metadata keys outside the allowed set: {sorted(meta - set(ALLOWED_METADATA))}")
@@ -60,17 +78,17 @@ def check_data(out: Path, release: Release, exclusions: dict[str, set[str]],
         raise BuildError("words.parquet's word column differs from words.txt")
     if not pc.all(pc.equal(table.column("length"), pc.utf8_length(table.column("word")).cast("int16"))).as_py():
         raise BuildError("words.parquet's length column is not each string's length")
+    lead = ""
     if "lead" in names:
         values = pc.unique(table.column("lead")).to_pylist()
-        if values != [release.marker_value]:
+        if release.marker == "uniform" and values != [release.marker_value]:
             raise BuildError(f"words.parquet's lead column has {len(values)} values; it must have one")
-    done.append(f"words.parquet: columns {names}, the same strings in the same order")
-
-    found = excluded_counts(set(words), exclusions)
-    if any(found.values()):
-        raise BuildError(f"excluded strings in the list: { {k: v for k, v in found.items() if v} }")
-    done.append("exclusions: 0 of " + ", 0 of ".join(
-        f"{len(ex):,} ({name})" for name, ex in exclusions.items()))
+        if release.marker == "per_row" and not set(values) <= {release.per_row_value, None}:
+            raise BuildError("words.parquet's lead column has values outside the per-row label")
+        lead = (f'; lead is "{release.marker_value}" on every row' if release.marker == "uniform"
+                else f"; lead labels {pc.sum(pc.is_valid(table.column('lead'))).as_py():,} rows")
+    done.append(f"words.parquet: columns {names}, the same strings in the same order, row groups of "
+                f"{ROW_GROUP:,}{lead}")
 
     sums = {}
     for line in (out / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
@@ -84,14 +102,30 @@ def check_data(out: Path, release: Release, exclusions: dict[str, set[str]],
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     if manifest["counts"]["strings"] != len(words):
         raise BuildError("manifest.json's count differs from words.txt")
+    if set(manifest) - set(MANIFEST_KEYS):
+        raise BuildError(f"manifest.json has keys outside the allowed set: {sorted(set(manifest) - set(MANIFEST_KEYS))}")
     done.append("SHA256SUMS and manifest.json match the files")
+    done.append("nothing follows an input: only the release's files, columns, and metadata keys, "
+                "and one sort order")
     return done
 
 
+def check_contents(out: Path, words: list[str], parts: dict[str, int]) -> list[str]:
+    """words.txt is exactly the inputs' strings, merged and sorted: none missing, none added."""
+    from multiverse.data import sort_words, text_bytes
+    digest = hashlib.sha256(text_bytes(sort_words(words))).hexdigest()
+    if digest != sha256_file(out / "words.txt"):
+        raise BuildError("words.txt isn't exactly the inputs' strings")
+    return ["words.txt is exactly the inputs' strings, merged: " + ", ".join(
+        f"{n:,} ({name})" for name, n in parts.items())]
+
+
 def check_site(site: Path, data: Path) -> list[str]:
-    """The lookup shards, joined in order, are words.txt exactly."""
+    """The lookup shards, joined in order, are words.txt exactly, and the site has nothing else."""
     index = json.loads((site / "lookup.json").read_text(encoding="utf-8"))
     folder = site / "lookup" / index["version"]
+    shards = {f"lookup/{index['version']}/{i:04d}.txt" for i in range(len(index["first"]))}
+    only_these(site, {"index.html", "_headers", "lookup.json", *STATIC} | shards, "the site")
     joined = b"".join((folder / f"{i:04d}.txt").read_bytes() for i in range(len(index["first"])))
     if joined != (data / "words.txt").read_bytes():
         raise BuildError("the site's lookup shards differ from words.txt")
@@ -103,7 +137,8 @@ def check_site(site: Path, data: Path) -> list[str]:
 
 
 def check_hf(hf: Path, data: Path) -> list[str]:
-    """The dataset folder carries the same data files as the build."""
+    """The dataset folder carries the same data files as the build, and nothing else."""
+    only_these(hf, {*DATA_FILES, "SHA256SUMS", "NOTICES.md", "README.md", "LICENSE"}, "the dataset folder")
     for name in (*DATA_FILES, "SHA256SUMS", "NOTICES.md"):
         if sha256_file(hf / name) != sha256_file(data / name):
             raise BuildError(f"dataset folder: {name} differs from the build's")

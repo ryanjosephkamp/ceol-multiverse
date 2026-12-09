@@ -1,8 +1,8 @@
 """The text scan: no term of the local terms file in anything that is published as text.
 
 It reads the repository's tracked files, the built site's page and scripts, the dataset card and
-notices, and every commit message. The list's own files are left out: they hold strings, which
-the exclusion checks cover. A hit prints the file, the line, and the term's number in the terms
+notices, and every commit message. The list's own files are left out: they hold strings, and
+the checks on the build hold them to the inputs. A hit prints the file, the line, and the term's number in the terms
 file, never the term.
 """
 

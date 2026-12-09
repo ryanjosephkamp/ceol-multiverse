@@ -11,20 +11,26 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: The Parquet columns a release may carry. Each is computed from the string itself, except
-#: `lead`, which has one value on every row. Nothing else, and never a per-row source.
+#: The Parquet columns a release may carry. `word` and `length` come from the string itself, and
+#: `lead` is the marker multiverse.toml sets. Nothing else, and never a per-row source.
 ALLOWED_COLUMNS = ("word", "length", "lead")
+
+MARKERS = ("uniform", "per_row", "none")
+
+DATA_FILES = ("words.txt", "words.txt.gz", "words.parquet")
 
 #: The Parquet metadata keys a release may carry.
 ALLOWED_METADATA = ("ARROW:schema", "multiverse.name", "multiverse.version", "multiverse.date",
                     "multiverse.license", "multiverse.attribution", "multiverse.notices",
-                    "multiverse.sort")
+                    "multiverse.sort", "multiverse.statement", "multiverse.lead")
 
-DATA_FILES = ("words.txt", "words.txt.gz", "words.parquet")
+#: The files a build's data folder holds. Nothing else: no file follows an input.
+DATA_FOLDER = (*DATA_FILES, "SHA256SUMS", "NOTICES.md", "manifest.json")
 
 
 class BuildError(Exception):
@@ -43,8 +49,14 @@ class Release:
     universe_site: str
     source: str
     source_version: str
-    marker: bool
+    statement: str
+    marker: str
     marker_value: str
+    per_row_value: str
+
+    @property
+    def has_lead(self) -> bool:
+        return self.marker != "none"
 
     @property
     def date_text(self) -> str:
@@ -54,8 +66,8 @@ class Release:
     @property
     def attribution(self) -> str:
         return (f"{self.name}, version {self.version} ({self.date_text}), by Ryan Kamp, licensed CC BY-SA "
-                f"4.0. Its strings are those of {self.source}, version {self.source_version} (CC BY-SA 4.0), "
-                f"whose sources are credited in NOTICES.md.")
+                f"4.0. It holds the strings of {self.source}, version {self.source_version} (CC BY-SA 4.0), "
+                f"and others; NOTICES.md carries the notices.")
 
     def hf_file_url(self, name: str) -> str:
         return (f"https://huggingface.co/datasets/{self.hf_repo}/resolve/{self.hf_revision}/{name}"
@@ -64,12 +76,14 @@ class Release:
 
 def load_release(path: Path = ROOT / "multiverse.toml") -> Release:
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    if raw["marker"] not in MARKERS:
+        raise BuildError(f"multiverse.toml: marker is {raw['marker']!r}; it must be one of {MARKERS}")
     return Release(
         name=raw["name"], version=str(raw["version"]), date=dt.date.fromisoformat(raw["date"]),
         hf_repo=raw["hf_repo"], hf_revision=raw["hf_revision"], github_repo=raw["github_repo"],
         site_url=raw["site_url"], universe_site=raw["universe_site"], source=raw["source"],
-        source_version=raw["source_version"], marker=bool(raw["marker"]),
-        marker_value=raw["marker_value"])
+        source_version=raw["source_version"], statement=raw["statement"], marker=raw["marker"],
+        marker_value=raw["marker_value"], per_row_value=raw["per_row_value"])
 
 
 def load_inputs(path: Path) -> dict:
@@ -93,29 +107,32 @@ def check_pin(path: Path, sha256: str | None, what: str) -> None:
         raise BuildError(f"{what}: {path} does not match its pinned sha256")
 
 
-def read_strings(path: Path, column: str | None = None) -> list[str]:
-    """A Parquet or CSV file's column, or a text file's lines."""
+def read_strings(path: Path, column: str | None = None, keep: str | None = None) -> list[str]:
+    """A Parquet or CSV file's column, or a text file's lines. `keep` names a Parquet file's
+    boolean column: only the rows where it is true."""
     if path.suffix == ".parquet":
+        if keep:
+            t = pq.read_table(path, columns=[column or "word", keep])
+            return t.filter(pc.fill_null(t[keep], False)).column(0).to_pylist()
         return pq.read_table(path, columns=[column or "word"]).column(0).to_pylist()
+    if keep:
+        raise BuildError(f"{path.name}: only a Parquet file can keep rows by a column")
     if path.suffix == ".csv":
         with open(path, newline="", encoding="utf-8") as f:
             return [row[column or "word"] for row in csv.DictReader(f)]
     return [line.rstrip("\r\n") for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def load_exclusions(inputs: dict) -> dict[str, set[str]]:
-    """Every exclusion file named in the inputs, checked against its pin and its row count."""
-    out: dict[str, set[str]] = {}
-    for item in inputs.get("exclude", []):
-        path = Path(item["path"])
-        check_pin(path, item.get("sha256"), item["name"])
-        strings = read_strings(path, item.get("column"))
-        if "rows" in item and len(strings) != item["rows"]:
-            raise BuildError(f"{item['name']}: {len(strings)} rows, expected {item['rows']}")
-        out[item["name"]] = set(strings)
-    if not out:
-        raise BuildError("the inputs name no exclusion files")
-    return out
+def read_input(item: dict, what: str) -> list[str]:
+    """One input file's strings, checked against its pinned hash and row count, with no repeats."""
+    path = Path(item["path"])
+    check_pin(path, item.get("sha256"), what)
+    strings = read_strings(path, item.get("column"), item.get("keep"))
+    if "rows" in item and len(strings) != item["rows"]:
+        raise BuildError(f"{what}: {len(strings)} rows, expected {item['rows']}")
+    if len(set(strings)) != len(strings):
+        raise BuildError(f"{what}: {len(strings) - len(set(strings))} repeated strings")
+    return strings
 
 
 # The shape of an acceptable string: no control or format characters, no line or paragraph
@@ -143,12 +160,6 @@ def string_problems(words: list[str]) -> dict[str, int]:
         if any(ord(c) > 127 and not unicodedata.category(c).startswith("L") for c in w):
             problems["non-ASCII character that is not a letter"] += 1
     return {k: v for k, v in problems.items() if v}
-
-
-def excluded_counts(words: list[str] | set[str], exclusions: dict[str, set[str]]) -> dict[str, int]:
-    """How many strings of each exclusion set are in `words`."""
-    present = words if isinstance(words, set) else set(words)
-    return {name: len(present & ex) for name, ex in exclusions.items()}
 
 
 def is_sorted_unique(words: list[str]) -> bool:

@@ -1,7 +1,7 @@
 # The CEOL Multiverse.
 #
 #   make build    the list's files, the site, and the dataset folder, then every check on them,
-#                 the exclusions included (needs inputs.toml and the files it names)
+#                 the contents included (needs inputs.toml and the files it names)
 #   make test     the unit tests (needs no inputs)
 #   make scan     the published text against the local terms file (needs inputs.toml)
 #   make check    build, test, scan, and a second build into a temporary folder that must give

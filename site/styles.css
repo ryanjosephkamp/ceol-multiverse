@@ -141,6 +141,7 @@ p { margin: 0 0 14px; }
 .edition { color: var(--faint); font-size: 0.9rem; letter-spacing: 0.02em; margin-bottom: 10px; }
 .hero h1 { font-size: clamp(2.6rem, 8vw, 5.2rem); }
 .lede { max-width: 34ch; margin: 18px 0 0; color: var(--ink-2); font-size: clamp(1.1rem, 2.4vw, 1.35rem); line-height: 1.45; }
+.statement { max-width: 60ch; margin: 22px 0 0; padding-left: 14px; border-left: 3px solid var(--accent-fill); color: var(--ink-2); font-size: 0.98rem; line-height: 1.5; }
 
 .count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: clamp(26px, 5vw, 44px) 0 clamp(22px, 4vw, 34px); }
 .count-number {

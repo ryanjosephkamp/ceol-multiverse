@@ -46,6 +46,10 @@ def megabytes(n: int) -> str:
     return f"{n / 1_000_000:.1f} MB"
 
 
+def millions(n: int) -> str:
+    return f"{n / 1e6:.1f} million"
+
+
 def fill(template: str, values: dict[str, str]) -> str:
     out = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], template)
     if "{{" in out:
@@ -53,9 +57,23 @@ def fill(template: str, values: dict[str, str]) -> str:
     return out
 
 
+def near_members_sentence(contents: dict) -> str:
+    """What the strings beyond the CEOL Universe are, in one sentence (plain text)."""
+    if not contents["more"]:
+        return ""
+    more = f"{contents['more']:,}"
+    if contents["near_members"]:
+        return (f"It adds {more} more, nearly all of them near-members: strings that turn up in Google "
+                f"Books 2020 and fit the CEOL Universe's grammar for an English word, but that it doesn't "
+                f"hold. Most of them are scanning errors, run-together words, misspellings, names, or words from other languages.")
+    return f"It adds {more} more."
+
+
 def page_values(release: Release, manifest: dict) -> dict[str, str]:
+    """The page's and the card's values, as plain text. The page escapes them."""
     counts, files = manifest["counts"], manifest["files"]
     about = manifest.get("about_the_source", {})
+    contents = manifest["contents"]
     values = {
         "name": release.name,
         "version": release.version,
@@ -69,8 +87,12 @@ def page_values(release: Release, manifest: dict) -> dict[str, str]:
         "accented": f"{counts['with_a_non_ascii_letter']:,}",
         "shortest": str(counts["shortest"]),
         "longest": str(counts["longest"]),
-        "listed_rounded": f"{about.get('in_published_lists', 0) / 1e6:.1f} million",
-        "listed": f"{about.get('in_published_lists', 0):,}",
+        "listed_rounded": millions(about.get("in_published_lists", 0)),
+        "universe_count": f"{contents['in_the_ceol_universe']:,}",
+        "more_count": f"{contents['more']:,}",
+        "near_members": near_members_sentence(contents),
+        "statement": release.statement,
+        "lead_value": release.marker_value,
         "source_version": release.source_version,
         "gz_url": release.hf_file_url("words.txt.gz"),
         "txt_url": release.hf_file_url("words.txt"),
@@ -90,6 +112,8 @@ def page_values(release: Release, manifest: dict) -> dict[str, str]:
 
 
 def build_site(data: Path, out: Path, release: Release, manifest: dict) -> None:
+    if release.marker != "uniform":
+        raise BuildError("the page describes the uniform lead column; reword site/index.html for this marker")
     if out.exists():
         shutil.rmtree(out)
     folder = out / "lookup" / f"v{release.version}"
@@ -105,7 +129,9 @@ def build_site(data: Path, out: Path, release: Release, manifest: dict) -> None:
     (out / "lookup.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")),
                                      encoding="utf-8")
     template = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
-    values = {k: escape(v, quote=True) for k, v in page_values(release, manifest).items()}
+    typeset = lambda v: v.replace("'", "\u2019")
+    values = {k: escape(typeset(v) if k in ("statement", "near_members") else v, quote=True)
+              for k, v in page_values(release, manifest).items()}
     page = fill(template, values)
     (out / "index.html").write_text(page, encoding="utf-8")
     headers = (ROOT / "site" / "_headers").read_text(encoding="utf-8")
