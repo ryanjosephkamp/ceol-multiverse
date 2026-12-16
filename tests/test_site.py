@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
+import subprocess
 
-from multiverse.common import ROOT
-from multiverse.scan import hits, load_terms
+import pytest
+
+from multiverse.common import ROOT, BuildError
+from multiverse.scan import hits, load_terms, scan, targets
 
 CSS = (ROOT / "site" / "styles.css").read_text(encoding="utf-8")
 PAGE = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
@@ -69,3 +72,33 @@ def test_scan_matches_whole_words_case_insensitively(tmp_path):
     terms.write_text("# a comment\nfoo\nBar baz\n", encoding="utf-8")
     patterns = load_terms(terms)
     assert hits("a FOO here\nfoobar\nbar baz!\n", patterns) == [(1, 1), (3, 2)]
+
+
+def test_scan_requires_terms(tmp_path):
+    terms = tmp_path / "terms.txt"
+    terms.write_text("\n  # only a comment\n  \n", encoding="utf-8")
+    with pytest.raises(BuildError, match="no terms"):
+        load_terms(terms)
+
+
+def test_scan_reads_git_paths_and_fails_on_missing_history(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.setattr("multiverse.scan.ROOT", repo)
+    names = ["test settings.ini", "with\na newline.md", "Makefile", ".gitignore", "_headers", "test.yml"]
+    for name in names:
+        (repo / name).write_text("", encoding="utf-8")
+
+    def git(cmd, **kwargs):
+        if cmd[:2] == ["git", "ls-files"]:
+            assert "-z" in cmd
+            return subprocess.CompletedProcess(cmd, 0, ("\0".join(names) + "\0").encode())
+        assert cmd[:2] == ["git", "log"]
+        return subprocess.CompletedProcess(cmd, 1, "")
+
+    monkeypatch.setattr(subprocess, "run", git)
+    assert set(targets(tmp_path / "dist")) == {repo / name for name in names}
+    terms = tmp_path / "terms.txt"
+    terms.write_text("example\n", encoding="utf-8")
+    with pytest.raises(BuildError, match="git log failed"):
+        scan(terms, tmp_path / "dist")

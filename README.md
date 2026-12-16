@@ -11,13 +11,13 @@ This repository holds the build: the code that makes the list's files, its site,
 
 ## What it is
 
-Version 1 holds every candidate string of the [CEOL Universe](https://common-english-openlist.pages.dev/), version 2.1: all 10,296,274, including the ones its own release leaves out. It adds 6,864,700 more, nearly all of them near-members: strings that turn up in Google Books 2020 and fit the CEOL Universe's grammar for an English word, but that it doesn't hold. Most of them are scanning errors, run-together words, misspellings, names, or words from other languages.
+Version 1 holds every candidate string of the [CEOL Universe](https://common-english-openlist.pages.dev/), version 2.1: all 10,296,274, including the ones its own release leaves out. It adds 6,864,700 more, nearly all of them near-members: strings that turn up in Google Books 2020 and fit the CEOL Universe's grammar for an English word, but that it doesn't hold. A random sample of them is mostly scanning errors, run-together words, misspellings, names, and words from other languages.
 
 The strings include words and their forms, hyphenated compounds, accented loanwords, contractions, and multiword terms, all lowercase, in one sorted file. It will be updated more often than the CEOL Universe, and later versions may add strings from other sources.
 
 ## What it isn't
 
-It isn't a dictionary, and it doesn't say which strings are words or where any of them came from: there are no definitions, sources, or verdicts. About 1.4 million of the strings are in at least one of eight published dictionaries and word lists. Most of the rest turn up in scanned books (the Google Books Ngram corpus), so many are rare words, misspellings, or scanning errors.
+It isn't a dictionary, and it doesn't say which strings are words or where any of them came from: there are no definitions, sources, or verdicts. About 1.4 million of the strings are in at least one of the eight published word lists the CEOL Universe counts. The rest are on none of them, and many are rare words, misspellings, names, or scanning errors.
 
 It isn't the CEOL Universe, either, which records the evidence for each string. The CEOL Universe never reads this list.
 
@@ -42,11 +42,12 @@ make check     # build, test, scan, and a second build that must give the same b
 make preview   # serve the built site at http://localhost:8765
 ```
 
-`make build` reads the CEOL Universe's files for version 2.1, which aren't public yet, so only a copy that has them can run it. `inputs.example.toml` shows what `inputs.toml` names, each file with its pinned SHA-256 hash and row count: the CEOL Universe's release and its notices, the other files of strings the list holds, the file of the CEOL Universe's candidates, and the near-members, one separable input.
+`make build` reads the CEOL Universe's files for version 2.1, which aren't public yet, so only a copy that has them can run it. `inputs.example.toml` shows what `inputs.toml` names, including the CEOL Universe's release and its notices, the other files of strings the list holds, the file of the CEOL Universe's candidates, and the near-members, one separable input.
 
 Every `make build` checks that:
 
-- every input file matches its pinned hash and row count, and repeats no string;
+- each file of strings matches its pinned SHA-256 hash and row count and repeats no string;
+- the CEOL Universe's notices match their pinned hash;
 - the CEOL Universe's inputs add up to exactly its 10,296,274 candidates;
 - `words.txt` is exactly the inputs' strings, merged: none missing and none added;
 - every string is in Unicode normalization form C, with no control character, no stray whitespace, and no character outside the Basic Multilingual Plane;
@@ -72,7 +73,7 @@ Every `make build` checks that:
 ## A new version
 
 1. Set `version`, `date`, and `hf_revision` in `multiverse.toml`, and add a row to the card's table of versions.
-2. Run `make check`.
+2. Run `make check`. If the notices differ, review `dist/data/NOTICES.md`. Run `make notices` to accept the changes, then rerun `make check`.
 3. Upload `dist/hf` to the Hugging Face dataset and tag the commit `v<version>`.
 4. Deploy `dist/site` to Cloudflare Pages.
 

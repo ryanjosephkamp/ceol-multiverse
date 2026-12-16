@@ -23,6 +23,14 @@ def place(src: Path, dst: Path) -> None:
         shutil.copyfile(src, dst)
 
 
+def render_card(release: Release, manifest: dict) -> str:
+    if release.marker != "uniform":
+        raise BuildError("the card describes the uniform lead column; reword hf/README.md for this marker")
+    values = page_values(release, manifest)
+    values["columns"] = ", ".join(f"`{c}`" for c in manifest["columns"])
+    return fill((ROOT / "hf" / "README.md").read_text(encoding="utf-8"), values)
+
+
 def build_hf(data: Path, out: Path, release: Release, manifest: dict) -> None:
     if out.exists():
         shutil.rmtree(out)
@@ -30,9 +38,4 @@ def build_hf(data: Path, out: Path, release: Release, manifest: dict) -> None:
     for name in (*DATA_FILES, "SHA256SUMS", "NOTICES.md"):
         place(data / name, out / name)
     shutil.copyfile(ROOT / "LICENSE-DATA", out / "LICENSE")
-    if release.marker != "uniform":
-        raise BuildError("the card describes the uniform lead column; reword hf/README.md for this marker")
-    values = page_values(release, manifest)
-    values["columns"] = ", ".join(f"`{c}`" for c in manifest["columns"])
-    card = fill((ROOT / "hf" / "README.md").read_text(encoding="utf-8"), values)
-    (out / "README.md").write_text(card, encoding="utf-8")
+    (out / "README.md").write_text(render_card(release, manifest), encoding="utf-8")

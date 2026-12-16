@@ -31,7 +31,7 @@ The strings include words and their forms, hyphenated compounds, accented loanwo
 
 ## What it isn't
 
-It isn't a dictionary, and it doesn't say which strings are words or where any of them came from: there are no definitions, sources, or verdicts. About {{listed_rounded}} of the strings are in at least one of eight published dictionaries and word lists. Most of the rest turn up in scanned books (the Google Books Ngram corpus), so many are rare words, misspellings, or scanning errors.
+It isn't a dictionary, and it doesn't say which strings are words or where any of them came from: there are no definitions, sources, or verdicts. About {{listed_rounded}} of the strings are in at least one of the eight published word lists the CEOL Universe counts. The rest are on none of them, and many are rare words, misspellings, names, or scanning errors.
 
 It isn't the CEOL Universe, either, which records the evidence for each string. The CEOL Universe never reads this list.
 
@@ -51,10 +51,12 @@ It isn't the CEOL Universe, either, which records the evidence for each string. 
 From a terminal:
 
 ```sh
-curl -LO {{gz_url}}
+curl -fL -o words.txt.gz '{{gz_url}}'
 gunzip words.txt.gz
-wc -l words.txt   # {{count}}
+wc -l words.txt
 ```
+
+`wc -l` prints {{count}}.
 
 From Python, with the `datasets` library:
 
@@ -90,11 +92,11 @@ A string can have a space and a hyphen, so the rows below the first three overla
 
 ## How it's built
 
-The build reads its input files, each checked against its pinned SHA-256 hash and row count: the CEOL Universe's release for version {{source_version}}, the candidates its release leaves out, other strings, and the near-members. It checks that the CEOL Universe's inputs together are exactly its {{universe_count}} candidates, keeps only the strings, merges them into one set, sorts it by code point, and writes the three files. Which input a string came from changes no byte: no file, column, metadata key, row group, or order follows the inputs. The build fails if a string isn't in Unicode normalization form C, or holds a control character or stray whitespace. Then it reads every file back and checks that it holds exactly the inputs' strings, that the files agree with each other and with `SHA256SUMS`, and a second build must give the same bytes.
+The build reads the CEOL Universe's release for version {{source_version}}, the candidates its release leaves out, other strings, and the near-members. Each file of strings must match its pinned SHA-256 hash and row count. The build checks the CEOL Universe's notices by hash only. The CEOL Universe's inputs together must match its {{universe_count}} candidates exactly. The build keeps only the strings, merges them into one set, sorts it by code point, and writes the three files. Which input a string came from changes no byte: no file, column, metadata key, row group, or order follows the inputs. The build fails if a string isn't in Unicode normalization form C, or holds a control character or stray whitespace. Then it reads every file back and checks that it holds exactly the inputs' strings, that the files agree with each other and with `SHA256SUMS`, and a second build must give the same bytes.
 
 ## License and credit
 
-The list is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). You may use it for anything, including commercial work, as long as you credit it and release any changed version of the list under the same license. Its strings include those of the CEOL Universe, version {{source_version}}, which is CC BY-SA 4.0, and its near-members come from the Google Books Ngram corpus, which is CC BY 3.0. `NOTICES.md` carries the notices.
+The list is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). You may copy, change, and share it for any purpose, including commercial work. When you share it, or a changed version of it, credit it, link to the license, and say whether you changed it. Share a changed version under CC BY-SA 4.0 or a license compatible with it. Its strings include those of the CEOL Universe, version {{source_version}}, which is CC BY-SA 4.0, and its near-members come from the Google Books Ngram corpus, which is CC BY 3.0. `NOTICES.md` carries the notices.
 
 Credit it as: *{{name}}, version {{version}} ({{date_text}}), by Ryan Kamp, CC BY-SA 4.0, https://huggingface.co/datasets/ryanjosephkamp/ceol-multiverse.*
 
@@ -102,4 +104,4 @@ Credit it as: *{{name}}, version {{version}} ({{date_text}}), by Ryan Kamp, CC B
 
 | Version | Date | Strings | What changed |
 | --- | --- | ---: | --- |
-| {{version}} | {{date_text}} | {{count}} | The first version: every candidate string of the CEOL Universe, version {{source_version}}, and the near-members |
+| {{version}} | {{date_text}} | {{count}} | The first version: every candidate string of the CEOL Universe, version {{source_version}}, other strings, and the near-members |

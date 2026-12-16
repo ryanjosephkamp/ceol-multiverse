@@ -66,8 +66,12 @@ def gather(inputs: dict, per_row: bool = False) -> Contents:
     the rest. With `per_row`, `labeled` holds the strings that no input marked `published` holds
     (the release and the near-members count as published).
     """
-    u = inputs["universe"]
+    if not inputs.get("universe_candidates"):
+        raise BuildError("missing [universe_candidates] for the CEOL Universe's candidates")
+    u = inputs.get("universe", {})
     release_words = read_input(u, "the CEOL Universe release")
+    if not u.get("notices"):
+        raise BuildError("the CEOL Universe notices: missing path")
     notices = Path(u["notices"])
     check_pin(notices, u.get("notices_sha256"), "the CEOL Universe notices")
     universe = set(release_words)
@@ -90,13 +94,11 @@ def gather(inputs: dict, per_row: bool = False) -> Contents:
         if per_row and item.get("published"):
             published.update(strings)
 
-    candidates = inputs.get("universe_candidates")
-    if candidates:
-        full = read_input(candidates, "the CEOL Universe's candidates")
-        if part_sum != len(full) or len(universe) != len(full) or not universe.issuperset(full):
-            raise BuildError(f"the CEOL Universe's inputs sum to {part_sum:,} strings ({len(universe):,} "
-                             f"distinct); its candidates are {len(full):,}")
-        del full
+    full = read_input(inputs["universe_candidates"], "the CEOL Universe's candidates")
+    if part_sum != len(full) or len(universe) != len(full) or not universe.issuperset(full):
+        raise BuildError(f"the CEOL Universe's inputs sum to {part_sum:,} strings ({len(universe):,} "
+                         f"distinct); its candidates are {len(full):,}")
+    del full
     in_universe = len(universe)
     words = universe
     words.update(extra)
@@ -104,7 +106,7 @@ def gather(inputs: dict, per_row: bool = False) -> Contents:
 
     near_added, has_near = 0, False
     nm = inputs.get("near_members")
-    if nm:
+    if nm is not None:
         strings = read_input(nm, "the near-members")
         before = len(words)
         words.update(strings)
@@ -188,6 +190,20 @@ def notices_text(release: Release, universe_notices: str, more: int, has_near_me
     return header + universe_notices
 
 
+def manifest_header(release: Release, columns: list[str]) -> dict:
+    return {
+        "name": release.name,
+        "version": release.version,
+        "date": release.date.isoformat(),
+        "source": f"{release.source}, version {release.source_version}",
+        "sort": "Unicode code point (the byte order of UTF-8; LC_ALL=C sort)",
+        "encoding": "UTF-8, one string per line, each line ending in a line feed",
+        "license": "CC-BY-SA-4.0",
+        "columns": columns,
+        "marker": release.marker,
+    }
+
+
 def build_files(contents: Contents, out: Path, release: Release) -> dict:
     """Write the list's files into `out` and return the manifest."""
     words = sort_words(contents.words)
@@ -210,15 +226,7 @@ def build_files(contents: Contents, out: Path, release: Release) -> dict:
     (out / "SHA256SUMS").write_text("".join(f"{sums[n]}  {n}\n" for n in DATA_FILES), encoding="utf-8")
 
     manifest = {
-        "name": release.name,
-        "version": release.version,
-        "date": release.date.isoformat(),
-        "source": f"{release.source}, version {release.source_version}",
-        "sort": "Unicode code point (the byte order of UTF-8; LC_ALL=C sort)",
-        "encoding": "UTF-8, one string per line, each line ending in a line feed",
-        "license": "CC-BY-SA-4.0",
-        "columns": parquet_table(words[:1], release, labeled).column_names,
-        "marker": release.marker,
+        **manifest_header(release, parquet_table(words[:1], release, labeled).column_names),
         "counts": shape_counts(words),
         "contents": {"in_the_ceol_universe": contents.in_universe, "more": more,
                      "near_members": contents.has_near_members},
@@ -228,10 +236,10 @@ def build_files(contents: Contents, out: Path, release: Release) -> dict:
     return manifest
 
 
-def sync_notices(out: Path) -> None:
-    """The repository keeps a copy of the built NOTICES.md; fail if it has drifted."""
-    built = (out / "NOTICES.md").read_text(encoding="utf-8")
+def check_notices(out: Path) -> None:
+    """Fail if the repository's copy of the built NOTICES.md has drifted."""
+    built = (out / "NOTICES.md").read_bytes()
     kept = ROOT / "NOTICES.md"
-    if not kept.exists() or kept.read_text(encoding="utf-8") != built:
-        kept.write_text(built, encoding="utf-8")
-        print(f"NOTICES.md updated from the build; commit it")
+    if not kept.is_file() or kept.read_bytes() != built:
+        raise BuildError("the repository's NOTICES.md differs from the build's. "
+                         "Review the changes and run make notices to update it.")

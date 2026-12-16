@@ -65,7 +65,8 @@ def near_members_sentence(contents: dict) -> str:
     if contents["near_members"]:
         return (f"It adds {more} more, nearly all of them near-members: strings that turn up in Google "
                 f"Books 2020 and fit the CEOL Universe's grammar for an English word, but that it doesn't "
-                f"hold. Most of them are scanning errors, run-together words, misspellings, names, or words from other languages.")
+                "hold. A random sample of them is mostly scanning errors, run-together words, "
+                "misspellings, names, and words from other languages.")
     return f"It adds {more} more."
 
 

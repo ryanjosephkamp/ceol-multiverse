@@ -9,6 +9,7 @@ names, never strings.
 
 from __future__ import annotations
 
+import base64
 import gzip
 import hashlib
 import json
@@ -17,13 +18,13 @@ from pathlib import Path
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from multiverse.common import (ALLOWED_COLUMNS, ALLOWED_METADATA, DATA_FILES, DATA_FOLDER, BuildError,
-                               Release, is_sorted_unique, sha256_file, string_problems)
+from multiverse.common import (ALLOWED_COLUMNS, ALLOWED_METADATA, DATA_FILES, DATA_FOLDER, ROOT, BuildError,
+                               Release, is_sorted_unique, load_release, sha256_file, shape_counts,
+                               string_problems)
+from multiverse.data import Contents, manifest_header, parquet_table
+from multiverse.hf import render_card
 from multiverse.site import STATIC
 
-#: The manifest's keys. It holds aggregate counts only.
-MANIFEST_KEYS = ("name", "version", "date", "source", "sort", "encoding", "license", "columns", "marker",
-                 "counts", "contents", "files", "about_the_source")
 ROW_GROUP = 1_000_000
 
 
@@ -40,6 +41,43 @@ def only_these(folder: Path, allowed: set[str], what: str) -> None:
     found = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
     if found - allowed:
         raise BuildError(f"{what}: {len(found - allowed)} files that aren't part of a release")
+
+
+def check_manifest(out: Path, release: Release, columns: list[str], words: list[str], sums: dict) -> None:
+    """Verify the file records and counts that can be checked without the inputs."""
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise BuildError("manifest.json must be an object")
+    counts = manifest.pop("counts", None)
+    if counts != shape_counts(words) or any(type(n) is not int for n in counts.values()):
+        raise BuildError("manifest.json counts differ from words.txt")
+    records = manifest.pop("files", None)
+    files = {n: {"bytes": (out / n).stat().st_size, "sha256": sums[n]} for n in DATA_FILES}
+    if records != files or any(type(f["bytes"]) is not int for f in records.values()):
+        raise BuildError("manifest.json file records differ from the data files")
+    contents = manifest.pop("contents", None)
+    if (not isinstance(contents, dict) or set(contents) != {"in_the_ceol_universe", "more", "near_members"}
+            or type(contents["near_members"]) is not bool
+            or any(type(contents[k]) is not int or contents[k] < 0 for k in ("in_the_ceol_universe", "more"))
+            or contents["in_the_ceol_universe"] + contents["more"] != len(words)):
+        raise BuildError("manifest.json has invalid contents")
+    if "about_the_source" in manifest:
+        about = manifest.pop("about_the_source")
+        if (not isinstance(about, dict) or set(about) != {"in_published_lists"}
+                or type(about["in_published_lists"]) is not int
+                or not 0 <= about["in_published_lists"] <= contents["in_the_ceol_universe"]):
+            raise BuildError("manifest.json has invalid source counts")
+    if manifest != manifest_header(release, columns):
+        raise BuildError("manifest.json has unexpected keys or incorrect release information")
+
+
+def check_source(out: Path, contents: Contents, about: dict) -> None:
+    """Check the release's source aggregates against the pinned inputs."""
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    expected = {"in_the_ceol_universe": contents.in_universe, "more": len(contents.words) - contents.in_universe,
+                "near_members": contents.has_near_members}
+    if manifest.get("contents") != expected or manifest.get("about_the_source") != about:
+        raise BuildError("manifest.json source aggregates differ from the inputs")
 
 
 def check_data(out: Path, release: Release, expected_rows: int | None = None) -> list[str]:
@@ -68,15 +106,20 @@ def check_data(out: Path, release: Release, expected_rows: int | None = None) ->
     if ("lead" in names) != release.has_lead:
         raise BuildError("words.parquet: the lead column does not match multiverse.toml's marker")
     sizes = [pf.metadata.row_group(i).num_rows for i in range(pf.metadata.num_row_groups)]
-    if any(n != ROW_GROUP for n in sizes[:-1]):
+    if any(n != ROW_GROUP for n in sizes[:-1]) or (sizes and not 0 < sizes[-1] <= ROW_GROUP):
         raise BuildError("words.parquet: its row groups aren't the fixed size")
-    meta = {k.decode() for k in (pf.schema_arrow.metadata or {})}
-    if meta - set(ALLOWED_METADATA):
-        raise BuildError(f"words.parquet: metadata keys outside the allowed set: {sorted(meta - set(ALLOWED_METADATA))}")
+    expected = parquet_table([], release, set()).schema
+    # The footer also stores a serialized Arrow schema, separate from the visible fields.
+    meta = {**expected.metadata, b"ARROW:schema": base64.b64encode(expected.serialize().to_pybytes())}
+    if (not pf.schema_arrow.equals(expected, check_metadata=True) or pf.metadata.metadata != meta
+            or any(k.decode() not in ALLOWED_METADATA for k in meta)):
+        raise BuildError("words.parquet: schema or metadata differs from the release")
     table = pf.read()
     if table.column("word").to_pylist() != words:
         raise BuildError("words.parquet's word column differs from words.txt")
-    if not pc.all(pc.equal(table.column("length"), pc.utf8_length(table.column("word")).cast("int16"))).as_py():
+    lengths = table.column("length")
+    expected_lengths = pc.utf8_length(table.column("word")).cast("int16")
+    if lengths.null_count or not pc.all(pc.equal(lengths, expected_lengths)).as_py():
         raise BuildError("words.parquet's length column is not each string's length")
     lead = ""
     if "lead" in names:
@@ -99,11 +142,7 @@ def check_data(out: Path, release: Release, expected_rows: int | None = None) ->
     for name, digest in sums.items():
         if sha256_file(out / name) != digest:
             raise BuildError(f"{name} does not match SHA256SUMS")
-    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-    if manifest["counts"]["strings"] != len(words):
-        raise BuildError("manifest.json's count differs from words.txt")
-    if set(manifest) - set(MANIFEST_KEYS):
-        raise BuildError(f"manifest.json has keys outside the allowed set: {sorted(set(manifest) - set(MANIFEST_KEYS))}")
+    check_manifest(out, release, names, words, sums)
     done.append("SHA256SUMS and manifest.json match the files")
     done.append("nothing follows an input: only the release's files, columns, and metadata keys, "
                 "and one sort order")
@@ -136,13 +175,15 @@ def check_site(site: Path, data: Path) -> list[str]:
     return [f"site: {len(index['first'])} lookup shards, joined, equal words.txt"]
 
 
-def check_hf(hf: Path, data: Path) -> list[str]:
+def check_hf(hf: Path, data: Path, release: Release | None = None) -> list[str]:
     """The dataset folder carries the same data files as the build, and nothing else."""
     only_these(hf, {*DATA_FILES, "SHA256SUMS", "NOTICES.md", "README.md", "LICENSE"}, "the dataset folder")
     for name in (*DATA_FILES, "SHA256SUMS", "NOTICES.md"):
         if sha256_file(hf / name) != sha256_file(data / name):
             raise BuildError(f"dataset folder: {name} differs from the build's")
-    for name in ("README.md", "LICENSE"):
-        if not (hf / name).exists():
-            raise BuildError(f"dataset folder: {name} is missing")
-    return ["dataset folder: data files identical to the build's; card and license present"]
+    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    card = render_card(release or load_release(), manifest).encode("utf-8")
+    for name, expected in (("README.md", card), ("LICENSE", (ROOT / "LICENSE-DATA").read_bytes())):
+        if not (hf / name).is_file() or (hf / name).read_bytes() != expected:
+            raise BuildError(f"dataset folder: {name} is missing or differs from the release")
+    return ["dataset folder: the data files, card, and license match the release"]

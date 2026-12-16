@@ -1,19 +1,19 @@
 # The CEOL Multiverse.
 #
-#   make build    the list's files, the site, and the dataset folder, then every check on them,
-#                 the contents included (needs inputs.toml and the files it names)
-#   make test     the unit tests (needs no inputs)
-#   make scan     the published text against the local terms file (needs inputs.toml)
-#   make check    build, test, scan, and a second build into a temporary folder that must give
-#                 the same bytes
-#   make preview  serve dist/site at http://localhost:8765
-#   make clean    remove dist/
+#   make build      build and check the files, the site, and the dataset folder (needs inputs.toml)
+#   make test       run the unit tests (needs no inputs)
+#   make scan       check the published text against the local terms file (needs inputs.toml)
+#   make notices    copy the built NOTICES.md to the repository after reviewing the changes
+#   make reproduce  rebuild the data and compare all six files byte for byte
+#   make check      build, test, scan, and reproduce
+#   make preview    serve dist/site at http://localhost:8765
+#   make clean      remove dist/
 
 PY ?= python3
 INPUTS ?= inputs.toml
 OUT ?= dist
 
-.PHONY: build data site hf verify test scan check reproduce preview clean
+.PHONY: build data site hf verify test scan notices check reproduce preview clean
 
 build: data site hf verify
 
@@ -35,9 +35,15 @@ test:
 scan:
 	$(PY) -m multiverse scan --inputs $(INPUTS) --out $(OUT)
 
+notices:
+	cp $(OUT)/data/NOTICES.md NOTICES.md
+
 reproduce:
 	rm -rf $(OUT)/reproduce
 	$(PY) -m multiverse data --inputs $(INPUTS) --out $(OUT)/reproduce
+	cmp $(OUT)/data/words.txt $(OUT)/reproduce/data/words.txt
+	cmp $(OUT)/data/words.txt.gz $(OUT)/reproduce/data/words.txt.gz
+	cmp $(OUT)/data/words.parquet $(OUT)/reproduce/data/words.parquet
 	cmp $(OUT)/data/SHA256SUMS $(OUT)/reproduce/data/SHA256SUMS
 	cmp $(OUT)/data/NOTICES.md $(OUT)/reproduce/data/NOTICES.md
 	cmp $(OUT)/data/manifest.json $(OUT)/reproduce/data/manifest.json

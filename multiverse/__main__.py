@@ -18,9 +18,9 @@ from pathlib import Path
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from multiverse.check import check_contents, check_data, check_hf, check_site
-from multiverse.common import ROOT, BuildError, load_inputs, load_release
-from multiverse.data import build_files, gather, sync_notices
+from multiverse.check import check_contents, check_data, check_hf, check_site, check_source
+from multiverse.common import DATA_FILES, ROOT, BuildError, load_inputs, load_release
+from multiverse.data import build_files, check_notices, gather
 from multiverse.hf import build_hf
 from multiverse.scan import scan
 from multiverse.site import build_site
@@ -37,15 +37,28 @@ def check_readme(data_dir: Path) -> list[str]:
     """The README's numbers and statement are the build's."""
     from multiverse.site import megabytes, millions
     manifest = json.loads((data_dir / "manifest.json").read_text(encoding="utf-8"))
-    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = " ".join(text.split())
+    release = load_release()
     contents = manifest["contents"]
-    numbers = [f"{manifest['counts']['strings']:,}", f"{contents['in_the_ceol_universe']:,}",
-               f"{contents['more']:,}", millions(manifest["about_the_source"]["in_published_lists"])]
-    numbers += [megabytes(f["bytes"]) for f in manifest["files"].values()]
-    missing = [n for n in numbers if n not in readme]
-    if missing:
-        raise BuildError(f"README.md lacks the build's numbers: {missing}")
-    if " ".join(load_release().statement.split()) not in readme:
+    candidates = f"{contents['in_the_ceol_universe']:,}"
+    listed = millions(manifest["about_the_source"]["in_published_lists"])
+    claims = [
+        f"word-like strings: {manifest['counts']['strings']:,} of them in version {release.version} ",
+        f"version {release.source_version}: all {candidates}, including",
+        f"add up to exactly its {candidates} candidates",
+        f"It adds {contents['more']:,} more",
+        f"About {listed} of the strings are in at least one of the eight published word lists",
+    ]
+    for claim in claims:
+        if claim not in readme:
+            raise BuildError(f"README.md lacks the expected count in {claim!r}")
+    for name in DATA_FILES:
+        rows = [line.strip() for line in text.splitlines() if line.strip().startswith(f"| `{name}` |")]
+        size = megabytes(manifest["files"][name]["bytes"])
+        if len(rows) != 1 or not rows[0].endswith(f"; {size} |"):
+            raise BuildError(f"README.md must list {size} for {name}")
+    if " ".join(release.statement.split()) not in readme:
         raise BuildError("README.md lacks multiverse.toml's statement")
     return ["README.md: its counts, file sizes, and statement are the build's"]
 
@@ -69,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
             manifest["about_the_source"] = about_the_source(inputs)
             (data_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
             if args.out.resolve() == (ROOT / "dist").resolve():
-                sync_notices(data_dir)
+                check_notices(data_dir)
             print(f"data: {manifest['counts']['strings']:,} strings written to {data_dir}: "
                   + ", ".join(f"{n:,} ({name})" for name, n in contents.parts.items())
                   + f"; the near-members added {contents.near_members_added:,}")
@@ -84,12 +97,12 @@ def main(argv: list[str] | None = None) -> int:
             inputs = load_inputs(args.inputs)
             done = check_data(data_dir, release)
             contents = gather(inputs)
+            check_source(data_dir, contents, about_the_source(inputs))
             done += check_contents(data_dir, contents.words, contents.parts)
             del contents
             done += check_site(args.out / "site", data_dir)
-            done += check_hf(args.out / "hf", data_dir)
-            if (ROOT / "NOTICES.md").read_bytes() != (data_dir / "NOTICES.md").read_bytes():
-                raise BuildError("the repository's NOTICES.md differs from the build's")
+            done += check_hf(args.out / "hf", data_dir, release)
+            check_notices(data_dir)
             done.append("NOTICES.md: the repository's copy matches the build's")
             done += check_readme(data_dir)
             print("\n".join(f"ok  {line}" for line in done))

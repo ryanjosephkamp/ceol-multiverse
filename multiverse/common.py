@@ -101,13 +101,20 @@ def sha256_file(path: Path) -> str:
 
 
 def check_pin(path: Path, sha256: str | None, what: str) -> None:
-    if not path.exists():
-        raise BuildError(f"{what}: {path} is missing")
-    if sha256 and sha256_file(path) != sha256:
-        raise BuildError(f"{what}: {path} does not match its pinned sha256")
+    if not sha256:
+        raise BuildError(f"{what}: missing sha256")
+    if not path.is_file():
+        raise BuildError(f"{what}: missing input file")
+    if sha256_file(path) != sha256:
+        raise BuildError(f"{what}: file does not match its pinned sha256")
 
 
-def read_strings(path: Path, column: str | None = None, keep: str | None = None) -> list[str]:
+def has_control(word: str) -> bool:
+    return any(unicodedata.category(c)[0] in "CZ" and c != " " for c in word)
+
+
+def read_strings(path: Path, column: str | None = None, keep: str | None = None,
+                 what: str | None = None) -> list[str]:
     """A Parquet or CSV file's column, or a text file's lines. `keep` names a Parquet file's
     boolean column: only the rows where it is true."""
     if path.suffix == ".parquet":
@@ -120,15 +127,26 @@ def read_strings(path: Path, column: str | None = None, keep: str | None = None)
     if path.suffix == ".csv":
         with open(path, newline="", encoding="utf-8") as f:
             return [row[column or "word"] for row in csv.DictReader(f)]
-    return [line.rstrip("\r\n") for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    strings = []
+    with path.open(encoding="utf-8", newline="\n") as f:
+        for n, line in enumerate(f, 1):
+            word = line.removesuffix("\r\n").removesuffix("\n")
+            if not word.strip() or has_control(word):
+                raise BuildError(f"{what or path.name}: line {n} is blank or contains a control character")
+            strings.append(word)
+    return strings
 
 
 def read_input(item: dict, what: str) -> list[str]:
     """One input file's strings, checked against its pinned hash and row count, with no repeats."""
+    if not item.get("path"):
+        raise BuildError(f"{what}: missing path")
+    if type(item.get("rows")) is not int or item["rows"] < 0:
+        raise BuildError(f"{what}: missing or invalid rows")
     path = Path(item["path"])
     check_pin(path, item.get("sha256"), what)
-    strings = read_strings(path, item.get("column"), item.get("keep"))
-    if "rows" in item and len(strings) != item["rows"]:
+    strings = read_strings(path, item.get("column"), item.get("keep"), what)
+    if len(strings) != item["rows"]:
         raise BuildError(f"{what}: {len(strings)} rows, expected {item['rows']}")
     if len(set(strings)) != len(strings):
         raise BuildError(f"{what}: {len(strings) - len(set(strings))} repeated strings")
@@ -153,7 +171,7 @@ def string_problems(words: list[str]) -> dict[str, int]:
             problems["not NFC"] += 1
         if _BAD_SPACE.search(w):
             problems["bad whitespace"] += 1
-        if any(unicodedata.category(c)[0] in "CZ" and c != " " for c in w):
+        if has_control(w):
             problems["control or format character"] += 1
         if any(ord(c) > 0xFFFF for c in w):
             problems["outside the BMP"] += 1
