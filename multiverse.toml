@@ -13,7 +13,7 @@ universe_site = "https://common-english-openlist.pages.dev/"
 
 # Where version 1's strings come from.
 source = "the CEOL Universe"
-source_version = "2.1"
+source_version = "1.0"
 
 # The statement at the top of the README, the dataset card, the site, NOTICES.md, and the Parquet
 # file's metadata.

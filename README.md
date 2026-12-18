@@ -11,7 +11,7 @@ This repository holds the build: the code that makes the list's files, its site,
 
 ## What it is
 
-Version 1 holds every candidate string of the [CEOL Universe](https://common-english-openlist.pages.dev/), version 2.1: all 10,296,274, including the ones its own release leaves out. It adds 6,864,700 more, nearly all of them near-members: strings that turn up in Google Books 2020 and fit the CEOL Universe's grammar for an English word, but that it doesn't hold. A random sample of them is mostly scanning errors, run-together words, misspellings, names, and words from other languages.
+Version 1 holds every candidate string of the [CEOL Universe](https://common-english-openlist.pages.dev/), version 1.0: all 10,296,274, including the ones its own release leaves out. It adds 6,864,700 more, nearly all of them near-members: strings that turn up in Google Books 2020 and fit the CEOL Universe's grammar for an English word, but that it doesn't hold. A random sample of them is mostly scanning errors, run-together words, misspellings, names, and words from other languages.
 
 The strings include words and their forms, hyphenated compounds, accented loanwords, contractions, and multiword terms, all lowercase, in one sorted file. It will be updated more often than the CEOL Universe, and later versions may add strings from other sources.
 
@@ -42,7 +42,7 @@ make check     # build, test, scan, and a second build that must give the same b
 make preview   # serve the built site at http://localhost:8765
 ```
 
-`make build` reads the CEOL Universe's files for version 2.1, which aren't public yet, so only a copy that has them can run it. `inputs.example.toml` shows what `inputs.toml` names, including the CEOL Universe's release and its notices, the other files of strings the list holds, the file of the CEOL Universe's candidates, and the near-members, one separable input.
+`make build` reads the CEOL Universe's files for version 1.0, which aren't public yet, so only a copy that has them can run it. `inputs.example.toml` shows what `inputs.toml` names, including the CEOL Universe's release and its notices, the other files of strings the list holds, the file of the CEOL Universe's candidates, and the near-members, one separable input.
 
 Every `make build` checks that:
 

@@ -9,10 +9,10 @@
 
 # The CEOL Universe's release, and its notices.
 [universe]
-path = "/path/to/ceol-universe-v2.1/universe.parquet"
+path = "/path/to/ceol-universe-v1.0/universe.parquet"
 sha256 = "<sha256>"
 rows = 10264273
-notices = "/path/to/ceol-universe-v2.1/NOTICES.md"
+notices = "/path/to/ceol-universe-v1.0/NOTICES.md"
 notices_sha256 = "<sha256>"
 
 # More strings. `part_of_universe = true` counts an input toward [universe_candidates].
