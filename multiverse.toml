@@ -2,7 +2,7 @@
 
 name = "CEOL Multiverse"
 version = "1"
-date = "2026-12-18"
+date = "2026-12-19"
 
 # Where the files and pages live once they are published.
 hf_repo = "ryanjosephkamp/ceol-multiverse"
